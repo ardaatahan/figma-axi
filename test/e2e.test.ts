@@ -281,6 +281,14 @@ describe("comments", () => {
     expect(r.stdout).toContain("--full");
   });
 
+  it("--fields offset shows where each pin sits: node-relative when pinned to a node, canvas coordinates otherwise", async () => {
+    const r = await run(["comments", FILE_KEY, "--fields", "id,node,offset"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("comments[2]{id,node,offset}:");
+    expect(r.stdout).toMatch(/101,"?1:2"?,"12,20"/);
+    expect(r.stdout).toMatch(/102,"?"?,"40,80"/);
+  });
+
   it("--full disables message truncation", async () => {
     const r = await run(["comments", FILE_KEY, "--full"]);
     expect(r.status).toBe(0);
