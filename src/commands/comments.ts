@@ -17,10 +17,18 @@ interface Comment {
   resolved_at: string | null;
   parent_id?: string;
   order_id: string | null;
-  client_meta: { node_id?: string } | null;
+  // Figma returns one of: canvas Vector/Region ({x, y}) or FrameOffset/FrameOffsetRegion ({node_id, node_offset}).
+  client_meta: { node_id?: string; node_offset?: { x: number; y: number }; x?: number; y?: number } | null;
 }
 
-const FIELDS = ["id", "author", "created", "message", "node", "resolved", "reply_to"];
+const FIELDS = ["id", "author", "created", "message", "node", "offset", "resolved", "reply_to"];
+
+// A pin on a node is only actionable with its offset: a comment on a whole page frame says nothing about which
+// element it means until you hit-test the offset against the node's children.
+function pinOffset(meta: Comment["client_meta"]): string {
+  const v = meta?.node_offset ?? (meta && typeof meta.x === "number" && typeof meta.y === "number" ? meta : null);
+  return v ? `${Math.round(v.x!)},${Math.round(v.y!)}` : "";
+}
 const MESSAGE_ROW_LIMIT = 200;
 
 export const commentsCommand: CommandModule = {
@@ -36,14 +44,14 @@ export const commentsCommand: CommandModule = {
         name: "fields",
         type: "string",
         default: "id,author,created,message",
-        description: `comma-separated columns from: ${FIELDS.join(", ")}`,
+        description: `comma-separated columns from: ${FIELDS.join(", ")} (offset is x,y from the node's top-left, or canvas x,y when the pin has no node)`,
       },
       { name: "full", type: "boolean", description: "do not truncate long comment messages" },
     ],
     examples: [
       "figma-axi comments AbCdEf123456",
       'figma-axi comments AbCdEf123456 --add "Ship it" --node 1:2',
-      "figma-axi comments AbCdEf123456 --fields id,author,node,resolved,message",
+      "figma-axi comments AbCdEf123456 --fields id,author,node,offset,resolved,message",
     ],
   },
   async run(parsed) {
@@ -104,6 +112,7 @@ export const commentsCommand: CommandModule = {
         created: c.created_at,
         message: full || !t.truncated ? c.message : `${t.text}... (${t.totalChars} chars total)`,
         node: c.client_meta?.node_id ?? "",
+        offset: pinOffset(c.client_meta),
         resolved: c.resolved_at ? "yes" : "",
         reply_to: c.parent_id ?? "",
       };
